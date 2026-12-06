@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>telco-billing-engine — Interactive BSS Rating, Outbox &amp; Kafka Console</title>
+<style>
+  :root {
+    --bg: #0b0e17; --panel: #131826; --panel-2: #192033; --border: #26314a;
+    --text: #e6edf7; --muted: #8b9bb8; --accent: #38bdf8; --green: #22c55e;
+    --amber: #f59e0b; --red: #ef4444; --teal: #14b8a6;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    --sans: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--sans); line-height: 1.45; }
+  header {
+    display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px;
+    padding: 16px 24px; border-bottom: 1px solid var(--border); background: #0e1320;
+  }
+  .brand h1 { margin: 0; font-size: 18px; font-family: var(--mono); letter-spacing: .3px; }
+  .brand p { margin: 2px 0 0; font-size: 13px; color: var(--muted); }
+  .links { display: flex; gap: 10px; font-size: 13px; font-family: var(--mono); }
+  .links a { color: var(--accent); text-decoration: none; padding: 6px 10px; border: 1px solid var(--border); border-radius: 6px; }
+  .links a:hover { border-color: var(--accent); }
+  main { max-width: 1240px; margin: 0 auto; padding: 20px 24px 40px; display: grid; gap: 16px; }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 12px; }
+  .kpi { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; }
+  .kpi .label { font-size: 11px; font-family: var(--mono); color: var(--muted); text-transform: uppercase; letter-spacing: .6px; }
+  .kpi .val { font-size: 24px; font-family: var(--mono); font-weight: 700; margin-top: 4px; }
+  .c-green { color: var(--green); } .c-amber { color: var(--amber); } .c-red { color: var(--red); } .c-accent { color: var(--accent); } .c-teal { color: var(--teal); }
+  .controls {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px;
+    display: flex; flex-wrap: wrap; gap: 10px; align-items: center;
+  }
+  .controls .group-label { font-family: var(--mono); font-size: 12px; color: var(--muted); margin-right: 4px; }
+  button {
+    font-family: var(--mono); font-size: 12px; padding: 8px 12px; border-radius: 7px; cursor: pointer;
+    border: 1px solid var(--border); background: var(--panel-2); color: var(--text); transition: border-color .15s, transform .08s;
+  }
+  button:hover { border-color: var(--accent); }
+  button:active { transform: translateY(1px); }
+  button.primary { background: #0f3a52; border-color: #1e6c96; color: #e0f2fe; }
+  button.warn { background: #3b2a0f; border-color: #92600e; color: #fef3c7; }
+  button.danger { background: #3f161b; border-color: #991b1b; color: #fee2e2; }
+  button.teal { background: #0f3a36; border-color: #115e59; color: #ccfbf1; }
+  select {
+    font-family: var(--mono); font-size: 12px; padding: 7px 10px; border-radius: 7px;
+    border: 1px solid var(--border); background: var(--panel-2); color: var(--text);
+  }
+  .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 16px; }
+  .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; }
+  .panel h2 { margin: 0 0 10px; font-size: 13px; font-family: var(--mono); color: var(--muted); text-transform: uppercase; letter-spacing: .7px; display: flex; justify-content: space-between; }
+  table { width: 100%; border-collapse: collapse; font-family: var(--mono); font-size: 12px; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #1e263b; }
+  th { color: var(--muted); font-weight: 600; font-size: 11px; }
+  .badge { display: inline-block; padding: 2px 6px; border-radius: 4px; font-size: 10.5px; font-weight: 700; }
+  .b-ok { background: #123823; color: #86efac; }
+  .b-dup { background: #3f2d0c; color: #fcd34d; }
+  .b-dlt { background: #451518; color: #fca5a5; }
+  .b-pend { background: #1e293b; color: #93c5fd; }
+  .log {
+    font-family: var(--mono); font-size: 11.5px; max-height: 240px; overflow-y: auto;
+    background: #090c14; border: 1px solid #1d2539; border-radius: 7px; padding: 10px;
+  }
+  .log-row { padding: 3px 0; border-bottom: 1px dashed #171e30; word-break: break-all; }
+  .bar-wrap { margin-top: 8px; }
+  .bar-row { margin-bottom: 8px; }
+  .bar-meta { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 12px; margin-bottom: 3px; }
+  .bar-bg { height: 8px; background: #1e263b; border-radius: 99px; overflow: hidden; }
+  .bar-fill { height: 100%; background: var(--accent); transition: width .2s; }
+  .prom { font-family: var(--mono); font-size: 11.5px; color: #a7f3d0; white-space: pre; overflow-x: auto; background: #090c14; padding: 10px; border-radius: 7px; border: 1px solid #1d2539; }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <h1>telco-billing-engine // BSS Rating &amp; Outbox Console</h1>
+    <p>Client-side mirror of the exact Java 21 RatingEngine math, idempotency key guard, Transactional Outbox, Kafka relay &amp; DLT</p>
+  </div>
+  <div class="links">
+    <a href="https://github.com/RizgarOzan/telco-billing-engine">GitHub Repo</a>
+    <a href="https://github.com/RizgarOzan/telco-billing-engine/blob/main/docs/defense-guide.md">Defense Guide</a>
+    <a href="https://github.com/RizgarOzan/telco-billing-engine/blob/main/deploy/k8s/deployment.yaml">K8s + Helm + Azure</a>
+  </div>
+</header>
+
+<main>
+  <section class="kpis">
+    <div class="kpi"><div class="label">Rated CDRs</div><div class="val c-green" id="k-rated">0</div></div>
+    <div class="kpi"><div class="label">Duplicates Blocked</div><div class="val c-amber" id="k-dup">0</div></div>
+    <div class="kpi"><div class="label">Routed to DLT</div><div class="val c-red" id="k-dlt">0</div></div>
+    <div class="kpi"><div class="label">Outbox Published</div><div class="val c-teal" id="k-outbox">0</div></div>
+    <div class="kpi"><div class="label">Subscriber Balance</div><div class="val c-accent" id="k-bal">500.00 TL</div></div>
+  </section>
+
+  <section class="controls">
+    <span class="group-label">PLAN:</span>
+    <select id="plan-select">
+      <option value="PREPAID_STD">PREPAID_STD (500m / 10GB / 2.50x roam)</option>
+      <option value="POSTPAID_5G" selected>POSTPAID_5G (1500m / 50GB / 1.75x roam)</option>
+      <option value="ENTERPRISE_UNLIMITED">ENTERPRISE_UNLIMITED (10k m / 200GB / 1.25x roam)</option>
+    </select>
+    <button class="primary" id="btn-normal">Send 5G Data CDR (4000 MB)</button>
+    <button class="warn" id="btn-roam">Roaming Voice CDR (25 min)</button>
+    <button class="warn" id="btn-dup">Replay Last EventId (Idempotency)</button>
+    <button class="danger" id="btn-poison">Inject Poison JSON → DLT</button>
+    <button class="teal" id="btn-burst">Burst 20 CDRs + Drain Outbox</button>
+    <button id="btn-relay">Flush Outbox → Kafka</button>
+    <button id="btn-reset">Reset</button>
+  </section>
+
+  <section class="grid-2">
+    <div class="panel">
+      <h2>Subscriber Account <span id="acct-ver">v0</span></h2>
+      <div class="bar-wrap">
+        <div class="bar-row">
+          <div class="bar-meta"><span>Voice Bundle</span><span id="b-voice">1500 / 1500 min</span></div>
+          <div class="bar-bg"><div class="bar-fill" id="f-voice" style="width:100%"></div></div>
+        </div>
+        <div class="bar-row">
+          <div class="bar-meta"><span>Data Bundle</span><span id="b-data">51200 / 51200 MB</span></div>
+          <div class="bar-bg"><div class="bar-fill" id="f-data" style="width:100%"></div></div>
+        </div>
+        <div class="bar-row">
+          <div class="bar-meta"><span>SMS Bundle</span><span id="b-sms">1000 / 1000 SMS</span></div>
+          <div class="bar-bg"><div class="bar-fill" id="f-sms" style="width:100%"></div></div>
+        </div>
+      </div>
+      <h2 style="margin-top:16px">Prometheus /actuator/prometheus</h2>
+      <div class="prom" id="prom-box"></div>
+    </div>
+
+    <div class="panel">
+      <h2>Transactional Outbox (SQL → Kafka) <span id="outbox-pending">0 pending</span></h2>
+      <table>
+        <thead><tr><th>Outbox ID</th><th>Topic</th><th>Event ID</th><th>Status</th></tr></thead>
+        <tbody id="outbox-body"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="grid-2">
+    <div class="panel">
+      <h2>Usage Ledger (usage_records PK = event_id)</h2>
+      <div class="log" id="ledger-log"></div>
+    </div>
+    <div class="panel">
+      <h2>Kafka Topics: billing.rated.events &amp; cdr.usage.dlt</h2>
+      <div class="log" id="kafka-log"></div>
+    </div>
+  </section>
+</main>
+
+<script>
+const PLANS = {
+  PREPAID_STD: { voice: 500, data: 10240, sms: 250, vRate: 95, dRate: 4, sRate: 45, roam: 2.50 },
+  POSTPAID_5G: { voice: 1500, data: 51200, sms: 1000, vRate: 65, dRate: 2, sRate: 30, roam: 1.75 },
+  ENTERPRISE_UNLIMITED: { voice: 10000, data: 204800, sms: 5000, vRate: 40, dRate: 1, sRate: 20, roam: 1.25 }
+};
+
+let state;
+function initState(planCode) {
+  const p = PLANS[planCode];
+  state = {
+    planCode, version: 0, balanceMinor: 50000,
+    voice: p.voice, data: p.data, sms: p.sms,
+    seq: 0, lastEvent: null,
+    seen: new Map(), outbox: [], ledger: [], kafka: [],
+    metrics: { rated: 0, dup: 0, dlt: 0, published: 0 }
+  };
+  render();
+}
+
+function rateEvent(evt) {
+  if (state.seen.has(evt.eventId)) {
+    state.metrics.dup++;
+    const orig = state.seen.get(evt.eventId);
+    state.ledger.unshift({ ...orig, duplicate: true });
+    render();
+    return;
+  }
+  const p = PLANS[state.planCode];
+  const cur = evt.type === 'VOICE' ? state.voice : evt.type === 'DATA' ? state.data : state.sms;
+  const covered = evt.roaming ? 0 : Math.min(evt.quantity, cur);
+  const billable = evt.quantity - covered;
+  const baseRate = evt.type === 'VOICE' ? p.vRate : evt.type === 'DATA' ? p.dRate : p.sRate;
+  const raw = billable * baseRate * (evt.roaming ? p.roam : 1);
+  const charge = Math.round(raw); // HALF_UP for non-negative values
+
+  if (evt.type === 'VOICE') state.voice -= covered;
+  if (evt.type === 'DATA') state.data -= covered;
+  if (evt.type === 'SMS') state.sms -= covered;
+  state.balanceMinor -= charge;
+  state.version++;
+
+  const rec = {
+    eventId: evt.eventId, type: evt.type, quantity: evt.quantity, roaming: evt.roaming,
+    covered, billable, charge, balanceAfter: state.balanceMinor, duplicate: false
+  };
+  state.seen.set(evt.eventId, rec);
+  state.lastEvent = evt;
+  state.ledger.unshift(rec);
+  state.outbox.unshift({
+    id: 'obx-' + String(++state.seq).padStart(4, '0'),
+    topic: 'billing.rated.events',
+    eventId: evt.eventId,
+    charge,
+    status: 'PENDING'
+  });
+  state.metrics.rated++;
+  render();
+}
+
+function flushOutbox() {
+  for (const row of state.outbox) {
+    if (row.status === 'PENDING') {
+      row.status = 'PUBLISHED';
+      state.metrics.published++;
+      state.kafka.unshift({
+        topic: 'billing.rated.events',
+        kind: 'ok',
+        msg: `key=sub-01 eventId=${row.eventId} charge=${(row.charge / 100).toFixed(2)}TL`
+      });
+    }
+  }
+  render();
+}
+
+function injectPoison() {
+  state.metrics.dlt++;
+  state.kafka.unshift({
+    topic: 'cdr.usage.dlt',
+    kind: 'dlt',
+    msg: `partition=0 reason="JsonParseException: malformed CDR" raw="{broken-json"`
+  });
+  render();
+}
+
+function render() {
+  const p = PLANS[state.planCode];
+  document.getElementById('k-rated').textContent = state.metrics.rated;
+  document.getElementById('k-dup').textContent = state.metrics.dup;
+  document.getElementById('k-dlt').textContent = state.metrics.dlt;
+  document.getElementById('k-outbox').textContent = state.metrics.published;
+  document.getElementById('k-bal').textContent = (state.balanceMinor / 100).toFixed(2) + ' TL';
+  document.getElementById('acct-ver').textContent = '@Version v' + state.version;
+
+  document.getElementById('b-voice').textContent = `${state.voice} / ${p.voice} min`;
+  document.getElementById('f-voice').style.width = `${(state.voice / p.voice) * 100}%`;
+  document.getElementById('b-data').textContent = `${state.data} / ${p.data} MB`;
+  document.getElementById('f-data').style.width = `${(state.data / p.data) * 100}%`;
+  document.getElementById('b-sms').textContent = `${state.sms} / ${p.sms} SMS`;
+  document.getElementById('f-sms').style.width = `${(state.sms / p.sms) * 100}%`;
+
+  const pend = state.outbox.filter(x => x.status === 'PENDING').length;
+  document.getElementById('outbox-pending').textContent = `${pend} pending`;
+  document.getElementById('outbox-body').innerHTML = state.outbox.slice(0, 8).map(r =>
+    `<tr><td>${r.id}</td><td>${r.topic}</td><td>${r.eventId}</td><td><span class="badge ${r.status === 'PUBLISHED' ? 'b-ok' : 'b-pend'}">${r.status}</span></td></tr>`
+  ).join('') || '<tr><td colspan="4" style="color:var(--muted)">No outbox events yet</td></tr>';
+
+  document.getElementById('ledger-log').innerHTML = state.ledger.slice(0, 25).map(r =>
+    `<div class="log-row"><span class="badge ${r.duplicate ? 'b-dup' : 'b-ok'}">${r.duplicate ? 'DUP BLOCKED' : 'RATED'}</span> ${r.eventId} · ${r.type} qty=${r.quantity}${r.roaming ? ' ROAM' : ''} · charge=${(r.charge / 100).toFixed(2)}TL · bal=${(r.balanceAfter / 100).toFixed(2)}TL</div>`
+  ).join('') || '<div style="color:var(--muted)">Send a CDR above to inspect ACID rating + idempotency.</div>';
+
+  document.getElementById('kafka-log').innerHTML = state.kafka.slice(0, 25).map(r =>
+    `<div class="log-row"><span class="badge ${r.kind === 'dlt' ? 'b-dlt' : 'b-ok'}">${r.topic}</span> ${r.msg}</div>`
+  ).join('') || '<div style="color:var(--muted)">Flush outbox or inject a poison record to inspect Kafka topics.</div>';
+
+  document.getElementById('prom-box').textContent =
+`billing_cdr_rated_total{application="telco-billing-engine"} ${state.metrics.rated}.0
+billing_duplicate_blocked_total{application="telco-billing-engine"} ${state.metrics.dup}.0
+billing_dlt_routed_total{application="telco-billing-engine"} ${state.metrics.dlt}.0
+billing_outbox_published_total{application="telco-billing-engine"} ${state.metrics.published}.0`;
+}
+
+let idCounter = 1;
+document.getElementById('plan-select').addEventListener('change', e => initState(e.target.value));
+document.getElementById('btn-normal').addEventListener('click', () => rateEvent({ eventId: `cdr-data-${idCounter++}`, type: 'DATA', quantity: 4000, roaming: false }));
+document.getElementById('btn-roam').addEventListener('click', () => rateEvent({ eventId: `cdr-roam-${idCounter++}`, type: 'VOICE', quantity: 25, roaming: true }));
+document.getElementById('btn-dup').addEventListener('click', () => {
+  if (!state.lastEvent) rateEvent({ eventId: `cdr-seed-${idCounter++}`, type: 'DATA', quantity: 2000, roaming: false });
+  rateEvent(state.lastEvent);
+});
+document.getElementById('btn-poison').addEventListener('click', injectPoison);
+document.getElementById('btn-relay').addEventListener('click', flushOutbox);
+document.getElementById('btn-burst').addEventListener('click', () => {
+  for (let i = 0; i < 20; i++) {
+    rateEvent({ eventId: `cdr-burst-${idCounter++}`, type: i % 3 === 0 ? 'VOICE' : 'DATA', quantity: i % 3 === 0 ? 40 : 3500, roaming: i % 5 === 0 });
+  }
+  flushOutbox();
+});
+document.getElementById('btn-reset').addEventListener('click', () => initState(document.getElementById('plan-select').value));
+
+initState('POSTPAID_5G');
+</script>
+</body>
+</html>

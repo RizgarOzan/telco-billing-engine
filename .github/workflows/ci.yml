@@ -15,7 +15,11 @@ jobs:
           distribution: temurin
           java-version: "21"
           cache: maven
-      - name: Run unit, integration, EmbeddedKafka and benchmark tests
+      - name: Run unit, integration, EmbeddedKafka, rate-limit and benchmark tests
         run: mvn -B test
+      - name: Lint and render Helm chart
+        run: |
+          helm lint deploy/helm/telco-billing
+          helm template telco-prod deploy/helm/telco-billing > /dev/null
       - name: Build container image
         run: docker build -t telco-billing-engine:ci .

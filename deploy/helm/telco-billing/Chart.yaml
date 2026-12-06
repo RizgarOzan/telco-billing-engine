@@ -1,0 +1,6 @@
+apiVersion: v2
+name: telco-billing
+description: Event-driven telecom BSS usage rating and billing engine (Java 21, Spring Boot 3, Kafka, Transactional Outbox)
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
