@@ -80,7 +80,7 @@ helm install telco-billing deploy/helm/telco-billing
 
 - [ADR 0001 — Transactional Outbox over dual-write](docs/decisions/0001-transactional-outbox.md)
 - [ADR 0002 — Database-enforced idempotency and minor-unit arithmetic](docs/decisions/0002-idempotent-rating-and-bigdecimal.md)
-- [Interview defense guide](docs/defense-guide.md)
+- [Architecture & tradeoff FAQ](docs/architecture-notes.md)
 - **Turkish locale note (`tr_TR`):** Kafka 3.8.1's `KafkaConfig` calls `"classic".toUpperCase()` without `Locale.ROOT`, throwing `No enum constant GroupType.CLASSİC` on Turkish Windows JVMs. `pom.xml` sets `-Duser.language=en -Duser.country=US` in Surefire so tests remain portable across locales.
 - **Known limits:** The benchmark runs against embedded H2 in PostgreSQL mode rather than a networked PostgreSQL + multi-broker Kafka cluster; `OutboxRelay` uses scheduled polling rather than Debezium WAL CDC; tariff plans are static in code rather than loaded from a versioned tariff catalog table.
 
