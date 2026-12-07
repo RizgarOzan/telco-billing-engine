@@ -19,28 +19,6 @@ Telecom mediation gateways emit Call Detail Records (CDRs) for voice, data, and 
 
 `telco-billing-engine` solves all three with database-enforced idempotency keys (`usage_records.event_id`), optimistic locking (`@Version` with bounded retry), the **Transactional Outbox** pattern (`outbox_events` committed in the same SQL transaction as the debit), integer minor-unit / `BigDecimal` tariff math, and a dedicated Dead-Letter Topic (`cdr.usage.dlt`).
 
-## Architecture
-
-```
-cdr.usage.raw (Kafka) ──▶ CdrKafkaConsumer ──(invalid/poison)──▶ cdr.usage.dlt
-                                 │
-POST /api/v1/usage ──────────────▼
-                           SubscriberRateGuard (Redis ZSET / local sliding window)
-                                 │
-                                 ▼
-                           BillingService (ACID Transaction)
-                             ├─ Idempotency check (usage_records PK)
-                             ├─ RatingEngine (pure Java 21, minor units + BigDecimal)
-                             ├─ SubscriberAccount debit (@Version optimistic lock)
-                             └─ OutboxEvent insert (same TX)
-                                 │
-                                 ▼
-                           OutboxRelay ──▶ billing.rated.events (Kafka, key=subscriberId)
-                                 │
-                                 ▼
-                           /actuator/prometheus + OpenTelemetry spans + /actuator/health/{liveness,readiness}
-```
-
 ## Measured results
 
 Verified locally via `mvn -B test` (Java 21.0.12 LTS, Spring Boot 3.4.2, EmbeddedKafka 3.8.1, Flyway + H2 PostgreSQL-compatibility mode, 14/14 JUnit 5 tests passing):
@@ -78,14 +56,10 @@ helm install telco-billing deploy/helm/telco-billing
 - Kubernetes manifests ([deploy/k8s/deployment.yaml](deploy/k8s/deployment.yaml)) & parameterized Helm chart ([deploy/helm/telco-billing/](deploy/helm/telco-billing/)): non-root `securityContext`, read-only root filesystem, `startupProbe` / `livenessProbe` / `readinessProbe`, `HorizontalPodAutoscaler`, `PodDisruptionBudget`, and Prometheus `ServiceMonitor` (validated with `helm lint` and `helm template` in CI).
 - Azure Container Apps IaC ([deploy/azure/containerapp.bicep](deploy/azure/containerapp.bicep)): Log Analytics workspace, system-assigned managed identity, HTTP concurrency scaling, and health probes.
 
-## Engineering notes & known limits
-
-- [ADR 0001 — Transactional Outbox over dual-write](docs/decisions/0001-transactional-outbox.md)
-- [ADR 0002 — Database-enforced idempotency and minor-unit arithmetic](docs/decisions/0002-idempotent-rating-and-bigdecimal.md)
-- [Architecture & tradeoff FAQ](docs/architecture-notes.md)
-- **Turkish locale note (`tr_TR`):** Kafka 3.8.1's `KafkaConfig` calls `"classic".toUpperCase()` without `Locale.ROOT`, throwing `No enum constant GroupType.CLASSİC` on Turkish Windows JVMs. `pom.xml` sets `-Duser.language=en -Duser.country=US` in Surefire so tests remain portable across locales.
-- **Known limits:** The benchmark runs against embedded H2 in PostgreSQL mode rather than a networked PostgreSQL + multi-broker Kafka cluster; `OutboxRelay` uses scheduled polling rather than Debezium WAL CDC; tariff plans are static in code rather than loaded from a versioned tariff catalog table.
-
 ## License
 
 MIT — see [LICENSE](LICENSE).
+
+## More
+
+Architecture, design notes, full measurements and everything else: **[docs/DETAILS.md](docs/DETAILS.md)**.
