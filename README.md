@@ -8,6 +8,8 @@
 Event-driven telecom BSS usage metering, tiered tariff rating, and billing ledger service built with **Java 21**, **Spring Boot 3.4**, **Apache Kafka**, **PostgreSQL** (Flyway), **Redis**, **OpenTelemetry / Prometheus**, **Kubernetes (Helm)**, and **Azure Container Apps**.
 **[Try the live interactive console in your browser](https://rizgarozan.github.io/telco-billing-engine/)** (zero install — runs the same tariff rating math, idempotency guard, Transactional Outbox queue, and DLT router client-side).
 
+<p align="center"><a href="https://rizgarozan.github.io/telco-billing-engine/"><img src="docs/media/console.webp" width="900" alt="Live console after a burst of CDRs: 22 rated, 1 duplicate blocked by the idempotency key, 1 poison record routed to the DLT, and every rated CDR flowing through the Transactional Outbox to Kafka."></a></p>
+
 ## Problem it solves
 
 Telecom mediation gateways emit Call Detail Records (CDRs) for voice, data, and SMS with at-least-once delivery. Naive rating services suffer from three production bugs:
